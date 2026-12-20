@@ -2754,7 +2754,15 @@ input[type='datetime-local']::-webkit-calendar-picker-indicator { filter: bright
 .gate-entry { position: fixed; left: 50%; bottom: max(32px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(500px, calc(100% - 48px)); color: var(--paper); text-shadow: 0 2px 6px #000; }
 .gate-entry[hidden] { display: none; }
 .gate-entry [data-gate-entry-label] { margin: 0 0 10px; font: 700 12px var(--condensed); letter-spacing: .08em; text-align: center; }
-.gate-entry__wake { margin: 0 auto 14px; max-width: 42ch; font: 700 13px/1.55 var(--condensed); letter-spacing: .03em; text-align: center; text-wrap: pretty; }
+.gate-entry__wake {
+  margin: 0 0 12px; font: 700 16px/20px var(--condensed); letter-spacing: .075em;
+  text-align: center; text-wrap: balance;
+  text-shadow: 0 1px 2px #08090aea, 0 2px 6px #08090ad9, 0 0 14px #08090ab0;
+}
+.gate-entry__wake strong { display: block; font: inherit; }
+.gate-entry__wake span { display: block; margin-top: 3px; font: 600 14px/18px var(--condensed); letter-spacing: .045em; }
+.gate-entry__wake:lang(zh-TW) { line-height: 22px; letter-spacing: .06em; }
+.gate-entry__wake:lang(zh-TW) span { font-size: 13px; line-height: 19px; letter-spacing: .035em; }
 .gate-entry__wake[hidden] { display: none; }
 
 .gate-entry__track { height: 3px; background: #f5efe23d; }

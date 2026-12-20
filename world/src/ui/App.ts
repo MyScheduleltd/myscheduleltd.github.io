@@ -228,6 +228,8 @@ const copy = {
     remember: 'REMEMBER ME ON THIS DEVICE',
     sound: 'ENTER WITH SOUND',
     muted: 'ENTER MUTED',
+    serverWaking: 'WAKING UP THE SERVER…',
+    serverWait: 'THIS MAY TAKE ABOUT A MINUTE.',
     language: 'LANGUAGE',
     graphics: 'GRAPHICS',
     normal: 'NORMAL',
@@ -251,6 +253,8 @@ const copy = {
     remember: '記住此裝置',
     sound: '開啟聲音進入',
     muted: '靜音進入',
+    serverWaking: '伺服器正在啟動中…',
+    serverWait: '可能需要約一分鐘，請稍候。',
     language: '語言',
     graphics: '畫質',
     normal: '一般',
@@ -1119,7 +1123,10 @@ export class App {
         </div>
         </div>
         <div class="gate-entry" data-gate-entry hidden>
-          <p class="gate-entry__wake" data-gate-entry-wake hidden></p>
+          <p class="gate-entry__wake" data-gate-entry-wake role="status" hidden>
+            <strong>${text.serverWaking}</strong>
+            <span>${text.serverWait}</span>
+          </p>
           <p data-gate-entry-label role="status"></p>
           <div class="gate-entry__track" role="progressbar" aria-label="${this.language === 'zh-TW' ? '影展載入進度' : 'Festival loading progress'}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
           <p class="gate-entry__tip" data-gate-entry-tip></p>
@@ -1329,23 +1336,18 @@ export class App {
     const waking = Boolean(this.gateEntryWakeShare && wake?.state === 'waking');
     this.gateEntryProgress = Math.max(this.gateEntryProgress,
       entryProgress(this.gateEntryAssets, wake?.progress ?? 1, this.gateEntryWakeShare));
-    const zh = this.language === 'zh-TW';
     const gate = this.gateEntryOverlay ?? this.root.querySelector<HTMLElement>('.gate--live');
     const indicator = gate?.querySelector<HTMLElement>('[data-gate-entry]');
     if (indicator) indicator.hidden = false;
-    // Short and simple (the owner, 2026-11-09): 「伺服器準備中...」. A line of its own
-    // while the world is still loading; once only the server is left it is the
-    // bar's own label instead, so it never shows twice.
-    const serverLine = zh ? '伺服器準備中...' : 'PREPARING THE SERVER...';
-    const onlyServerLeft = waking && this.gateEntryWaitingForServer;
+    // Keep the same wake notice throughout. Drop the asset label once only
+    // the server remains, without rewriting live text on each progress tick.
     const note = indicator?.querySelector<HTMLElement>('[data-gate-entry-wake]');
-    if (note) {
-      note.hidden = !waking || onlyServerLeft;
-      if (!note.hidden) note.textContent = serverLine;
-    }
-    const label = onlyServerLeft ? serverLine : this.gateEntryLabel;
+    if (note) note.hidden = !waking;
     const text = indicator?.querySelector<HTMLElement>('[data-gate-entry-label]');
-    if (text) text.textContent = label;
+    if (text) {
+      text.hidden = waking && this.gateEntryWaitingForServer;
+      if (text.textContent !== this.gateEntryLabel) text.textContent = this.gateEntryLabel;
+    }
     const track = indicator?.querySelector<HTMLElement>('[role="progressbar"]');
     track?.setAttribute('aria-valuenow', String(Math.round(this.gateEntryProgress * 100)));
     track?.style.setProperty('--entry-progress', String(this.gateEntryProgress));
