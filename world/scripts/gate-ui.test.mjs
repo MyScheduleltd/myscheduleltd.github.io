@@ -556,14 +556,65 @@ test('the bar takes a sleeping server\'s share once it is seen waking; the entra
   assert.equal(f.wake.hidden, false);
   assert.equal(f.label.hidden, true, 'only the server notice should remain');
   f.app.serviceWake.answered(f.context.performance.now()); f.app.syncGateEntryWake();
-  assert.equal(f.wake.hidden, true);
-  assert.equal(f.label.hidden, false);
+  assert.equal(f.wake.hidden, false, 'the server reply does not dismiss the notice');
+  assert.equal(f.label.hidden, true, 'do not flash the previous asset label on reply');
   assert.equal(f.track.value, 72, 'the server answered: its whole share is in');
   assert.equal(f.intervals.size, 1, 'the waking clock stops once it answers');
   assert.deepEqual(f.calls.filter(n => typeof n === 'number'), [.1, .5, .6], 'the flight never waited on the server');
+  f.app.gateEntryWaitingForServer = false;
   f.app.setGateEntryProgress(1, 'welcome');
   assert.equal(f.track.value, 100);
+  assert.equal(f.wake.hidden, false);
+  assert.equal(f.label.hidden, false);
   assert.equal(f.label.textContent, 'welcome');
+});
+
+test('a wake notice survives an early reply, tip changes and the last frame of the retained gate', async () => {
+  const f = transitionFixture();
+  f.app.serviceCanSleep = true;
+  f.app.serviceWake = new f.context.ServiceWake(0);
+  f.app.beginGateEntry();
+  f.advance(2_500);
+  assert.equal(f.wake.hidden, false);
+  f.app.serviceWake.answered(f.context.performance.now());
+  f.app.syncGateEntryWake();
+  assert.equal(f.wake.hidden, false);
+  f.app.retainGateEntry();
+  f.app.setGateEntryProgress(.8, 'graphics');
+  const tip = f.tip.textContent;
+  f.advance(5_000);
+  assert.notEqual(f.tip.textContent, tip);
+  assert.equal(f.wake.hidden, false);
+  assert.equal(f.label.hidden, false);
+  assert.equal(f.label.textContent, 'graphics');
+  const done = f.app.completeGateEntry();
+  await settle();
+  assert.equal(f.track.value, 100);
+  assert.equal(f.wake.hidden, false);
+  assert.equal(f.gate.removed, undefined);
+  f.finish();
+  await done;
+  assert.equal(f.gate.removed, true);
+  assert.equal(f.intervals.size, 0);
+});
+
+test('a cancelled wake notice does not carry over to an awake retry', () => {
+  const f = transitionFixture();
+  f.app.serviceCanSleep = true;
+  f.app.serviceWake = new f.context.ServiceWake(0);
+  f.app.beginGateEntry();
+  f.advance(3_000);
+  assert.equal(f.wake.hidden, false);
+  f.app.openingWorld = false;
+  f.app.cancelGateEntry();
+  assert.equal(f.indicator.hidden, true);
+  f.app.serviceWake.answered(f.context.performance.now());
+  f.app.syncGateEntryWake();
+  f.app.openingWorld = true;
+  f.app.beginGateEntry();
+  assert.equal(f.indicator.hidden, false);
+  assert.equal(f.wake.hidden, true);
+  assert.equal(f.label.hidden, false);
 });
 
 test('the gate explains the expected server wait in both languages', () => {
@@ -579,7 +630,7 @@ test('the gate explains the expected server wait in both languages', () => {
   assert.match(source, /data-gate-entry-wake[^>]*hidden>\s*<strong>\$\{text.serverWaking\}<\/strong>\s*<span>\$\{text.serverWait\}<\/span>/);
 });
 
-test('an immediate response or the offline deadline leaves no stale wake notice', () => {
+test('fast starts skip the notice while offline entry keeps it through welcome', () => {
   for (const quick of [true, false]) {
     const f = transitionFixture();
     f.app.serviceCanSleep = true;
@@ -593,8 +644,12 @@ test('an immediate response or the offline deadline leaves no stale wake notice'
     assert.equal(f.wake.hidden, quick);
     assert.equal(f.label.hidden, !quick);
     f.advance(117_500);
-    assert.equal(f.wake.hidden, true);
+    assert.equal(f.wake.hidden, quick);
+    f.app.gateEntryWaitingForServer = false;
+    f.app.setGateEntryProgress(1, 'welcome');
+    assert.equal(f.wake.hidden, quick);
     assert.equal(f.label.hidden, false);
+    assert.equal(f.track.value, 100);
   }
 });
 
