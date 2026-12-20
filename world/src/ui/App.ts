@@ -1333,19 +1333,19 @@ export class App {
     const now = performance.now();
     const wake = this.serviceWake?.read(now);
     if (this.gateEntryWakeEligible && wake?.state === 'waking') this.gateEntryWakeShare = WAKE_SHARE;
-    const waking = Boolean(this.gateEntryWakeShare && wake?.state === 'waking');
     this.gateEntryProgress = Math.max(this.gateEntryProgress,
       entryProgress(this.gateEntryAssets, wake?.progress ?? 1, this.gateEntryWakeShare));
     const gate = this.gateEntryOverlay ?? this.root.querySelector<HTMLElement>('.gate--live');
     const indicator = gate?.querySelector<HTMLElement>('[data-gate-entry]');
     if (indicator) indicator.hidden = false;
-    // Keep the same wake notice throughout. Drop the asset label once only
-    // the server remains, without rewriting live text on each progress tick.
+    // The share stays set for this entry once a wake was seen. Keep its notice
+    // through the welcome frame, even if the server answers before the assets load.
+    const showWakeNotice = this.gateEntryWakeShare > 0;
     const note = indicator?.querySelector<HTMLElement>('[data-gate-entry-wake]');
-    if (note) note.hidden = !waking;
+    if (note) note.hidden = !showWakeNotice;
     const text = indicator?.querySelector<HTMLElement>('[data-gate-entry-label]');
     if (text) {
-      text.hidden = waking && this.gateEntryWaitingForServer;
+      text.hidden = showWakeNotice && this.gateEntryWaitingForServer;
       if (text.textContent !== this.gateEntryLabel) text.textContent = this.gateEntryLabel;
     }
     const track = indicator?.querySelector<HTMLElement>('[role="progressbar"]');
