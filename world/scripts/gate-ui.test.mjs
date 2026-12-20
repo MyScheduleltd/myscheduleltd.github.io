@@ -298,9 +298,10 @@ function transitionFixture({ preview: hasPreview = true, manualFrames = false } 
   const f = fixture({ manualFrames });
   const classes = new Set(['gate--live']);
   const layout = { inert: false, setAttribute() { this.inert = true; }, removeAttribute() { this.inert = false; } };
-  const label = { textContent: '' }, tip = {textContent:''}, signInTip = {textContent:''};
+  const label = { hidden: false, textContent: '' }, wake = { hidden: true }, tip = {textContent:''}, signInTip = {textContent:''};
   const track = { value: 0, style: { setProperty() {} }, setAttribute(_name, value) { this.value = Number(value); } };
-  const indicator = { hidden: true, querySelector: name => name === '[data-gate-entry-label]' ? label : track };
+  const indicator = { hidden: true, querySelector: name => name === '[data-gate-entry-label]' ? label
+    : name === '[data-gate-entry-wake]' ? wake : name === '[role="progressbar"]' ? track : null };
   const card = { getBoundingClientRect: () => ({ left: 60, right: 510, width: 450 }) };
   const avatar = { getBoundingClientRect: () => ({ left: 650, right: 1220, width: 570 }) };
   const gate = { style: { setProperty() {} }, classList: { add: n => classes.add(n), remove: n => classes.delete(n) },
@@ -320,7 +321,7 @@ function transitionFixture({ preview: hasPreview = true, manualFrames = false } 
     cancelEntry: () => calls.push('cancel'), awaitEntryComplete: () => completion,
     dispose: () => calls.push('dispose') };
   if (hasPreview) f.app.gatePreview = preview;
-  return { ...f, gate, layout, indicator, track, tip, signInTip, classes, calls, finish, ownedByRoot: () => ownedByRoot };
+  return { ...f, gate, layout, indicator, track, label, wake, tip, signInTip, classes, calls, finish, ownedByRoot: () => ownedByRoot };
 }
 
 test('entry progress stays at completed work while a download stalls or restarts', () => {
@@ -539,22 +540,62 @@ test('the bar takes a sleeping server\'s share once it is seen waking; the entra
   f.app.beginGateEntry();
   f.app.setGateEntryProgress(.5, 'world');
   assert.equal(f.app.gateEntryWakeShare, 0, 'a server that answers within a moment moves nothing');
+  assert.equal(f.wake.hidden, true);
   assert.equal(f.track.value, 50);
   assert.equal(f.intervals.size, 2, 'the tips and the waking clock');
   f.advance(3_000);
   assert.equal(f.app.gateEntryWakeShare, .3);
+  assert.equal(f.wake.hidden, false, 'show the wait estimate alongside the world stage');
+  assert.equal(f.label.hidden, false);
+  assert.equal(f.label.textContent, 'world');
   assert.equal(f.track.value, 50, 'taking the share never moves the bar backwards');
   f.app.setGateEntryProgress(.6, 'world');
   f.advance(60_000);
   assert.ok(f.track.value >= 66 && f.track.value <= 68, `a minute of waking reads ${f.track.value}`);
   f.app.gateEntryWaitingForServer = true; f.app.drawGateEntryProgress();
-  assert.equal(f.indicator.querySelector('[data-gate-entry-label]').textContent, 'PREPARING THE SERVER...');
+  assert.equal(f.wake.hidden, false);
+  assert.equal(f.label.hidden, true, 'only the server notice should remain');
   f.app.serviceWake.answered(f.context.performance.now()); f.app.syncGateEntryWake();
+  assert.equal(f.wake.hidden, true);
+  assert.equal(f.label.hidden, false);
   assert.equal(f.track.value, 72, 'the server answered: its whole share is in');
   assert.equal(f.intervals.size, 1, 'the waking clock stops once it answers');
   assert.deepEqual(f.calls.filter(n => typeof n === 'number'), [.1, .5, .6], 'the flight never waited on the server');
   f.app.setGateEntryProgress(1, 'welcome');
   assert.equal(f.track.value, 100);
+  assert.equal(f.label.textContent, 'welcome');
+});
+
+test('the gate explains the expected server wait in both languages', () => {
+  const copy = tree.statements.find(node => ts.isVariableStatement(node)
+    && node.declarationList.declarations[0].name.getText(tree) === 'copy');
+  const localized = runInNewContext(ts.transpileModule(copy.getText(tree) + '\ncopy;', {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText);
+  assert.equal(localized.en.serverWaking, 'WAKING UP THE SERVER…');
+  assert.equal(localized.en.serverWait, 'THIS MAY TAKE ABOUT A MINUTE.');
+  assert.equal(localized['zh-TW'].serverWaking, '伺服器正在啟動中…');
+  assert.equal(localized['zh-TW'].serverWait, '可能需要約一分鐘，請稍候。');
+  assert.match(source, /data-gate-entry-wake[^>]*hidden>\s*<strong>\$\{text.serverWaking\}<\/strong>\s*<span>\$\{text.serverWait\}<\/span>/);
+});
+
+test('an immediate response or the offline deadline leaves no stale wake notice', () => {
+  for (const quick of [true, false]) {
+    const f = transitionFixture();
+    f.app.serviceCanSleep = true;
+    f.app.serviceWake = new f.context.ServiceWake(0);
+    f.app.beginGateEntry();
+    f.advance(2_000);
+    assert.equal(f.wake.hidden, true);
+    if (quick) f.app.serviceWake.answered(f.context.performance.now());
+    f.app.gateEntryWaitingForServer = true;
+    f.advance(500);
+    assert.equal(f.wake.hidden, quick);
+    assert.equal(f.label.hidden, !quick);
+    f.advance(117_500);
+    assert.equal(f.wake.hidden, true);
+    assert.equal(f.label.hidden, false);
+  }
 });
 
 test('the loading page holds for a sleeping server only until it answers or the limit passes', async () => {
